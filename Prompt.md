@@ -1,0 +1,1 @@
+Torna os numeros bem mais escuros e mais grossos, com aquele estilo de numeros da apple quando colocas o telemovel com magsafe. tira a cor do simbolo da bateria deixa escuro também, conforme estava antes
