@@ -625,15 +625,17 @@ private fun TaskRow(item: AgendaItem) {
                 )
             }
         }
-        Text(
-            text = item.title,
-            color = if (item.done) Color.White.copy(alpha = 0.45f) else Color.White,
-            fontSize = 14.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textDecoration = if (item.done) TextDecoration.LineThrough else null,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                color = if (item.done) Color.White.copy(alpha = 0.45f) else Color.White,
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (item.done) TextDecoration.LineThrough else null,
+            )
+            ItemTags(item)
+        }
     }
 }
 
@@ -655,16 +657,47 @@ private fun AssessmentRow(item: AgendaItem) {
                     CircleShape,
                 ),
         )
-        Text(
-            text = item.title,
-            color = if (item.done) Color.White.copy(alpha = 0.45f) else Color.White,
-            fontSize = 14.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textDecoration = if (item.done) TextDecoration.LineThrough else null,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                color = if (item.done) Color.White.copy(alpha = 0.45f) else Color.White,
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (item.done) TextDecoration.LineThrough else null,
+            )
+            ItemTags(item)
+        }
     }
+}
+
+/** Shows the "Tipo" and "Cadeira" values, but only the ones that are filled in Notion. */
+@Composable
+private fun ItemTags(item: AgendaItem) {
+    if (item.tag.isBlank() && item.subject.isBlank()) return
+    Row(
+        modifier = Modifier.padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (item.tag.isNotBlank()) ItemTag(item.tag, Color(0xFF2A2A33))
+        if (item.subject.isNotBlank()) ItemTag(item.subject, Color(0xFF1F2E24))
+    }
+}
+
+@Composable
+private fun ItemTag(text: String, background: Color) {
+    Text(
+        text = text,
+        color = Color.White.copy(alpha = 0.85f),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .background(background, RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
 }
 
 @Composable

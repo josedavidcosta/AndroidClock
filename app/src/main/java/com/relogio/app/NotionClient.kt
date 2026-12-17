@@ -18,6 +18,10 @@ data class AgendaItem(
     val date: LocalDate?,
     val done: Boolean,
     val isAssessment: Boolean,
+    /** Value of the "Tipo" tag column, empty when not filled. */
+    val tag: String = "",
+    /** Value of the "Cadeira" (subject) column, empty when not filled. */
+    val subject: String = "",
 )
 
 data class Agenda(
@@ -38,6 +42,8 @@ private val DONE_WORDS = setOf(
     "terminado", "terminada", "realizado", "realizada", "yes", "sim"
 )
 private val TITLE_NAMES = listOf("name", "nome", "tarefa", "titulo", "title", "assunto", "descricao")
+private val TAG_NAMES = listOf("tipo", "tag", "tags", "categoria", "type")
+private val SUBJECT_NAMES = listOf("cadeira", "disciplina", "subject", "materia", "uc")
 private val DATE_NAMES = listOf("data", "date", "dia", "quando", "prazo", "data de entrega", "due")
 private val DONE_NAMES = listOf(
     "feito", "feita", "concluido", "concluida", "done", "completo", "completa",
@@ -138,11 +144,18 @@ class NotionClient(private val http: OkHttpClient) {
             ?: allProps.firstOrNull { it.optString("type") == "date" }
         val date = extractDate(dateProp)
 
-        val assessment = if (settings.tagProperty.isNotBlank()) {
-            tagMatches(findProp(props, keys, settings.tagProperty))
+        val tagProp = if (settings.tagProperty.isNotBlank()) {
+            findProp(props, keys, settings.tagProperty)
         } else {
-            allProps.any { tagMatches(it) }
+            findPropByName(props, keys, TAG_NAMES)
         }
+        val tagValues = labelValues(tagProp)
+        val assessment = when {
+            tagProp != null -> tagValues.any { isAssessmentName(it) }
+            settings.tagProperty.isBlank() -> allProps.any { tagMatches(it) }
+            else -> false
+        }
+        val subject = labelValues(findPropByName(props, keys, SUBJECT_NAMES)).joinToString(", ")
 
         val doneProp = findProp(props, keys, settings.doneProperty)
             ?: findPropByName(props, keys, DONE_NAMES)
@@ -154,6 +167,8 @@ class NotionClient(private val http: OkHttpClient) {
             date = date,
             done = done,
             isAssessment = assessment,
+            tag = tagValues.joinToString(", "),
+            subject = subject,
         )
     }
 
@@ -203,7 +218,32 @@ class NotionClient(private val http: OkHttpClient) {
     }
 
     private fun isAssessmentName(name: String?): Boolean =
-        name != null && name.startsWith(ASSESSMENT_PREFIX)
+        name != null && norm(name).contains(ASSESSMENT_PREFIX)
+
+    /** Text values of a select, status, multi-select or text property. */
+    private fun labelValues(prop: JSONObject?): List<String> {
+        if (prop == null) return emptyList()
+        return when (prop.optString("type")) {
+            "select" -> listOfNotNull(optionRawName(prop.optJSONObject("select")))
+            "status" -> listOfNotNull(optionRawName(prop.optJSONObject("status")))
+            "multi_select" -> {
+                val options = prop.optJSONArray("multi_select") ?: JSONArray()
+                (0 until options.length()).mapNotNull { optionRawName(options.optJSONObject(it)) }
+            }
+            "rich_text" -> {
+                val parts = prop.optJSONArray("rich_text") ?: JSONArray()
+                val text = (0 until parts.length())
+                    .mapNotNull { parts.optJSONObject(it)?.optString("plain_text")?.takeIf { s -> s.isNotBlank() } }
+                    .joinToString("")
+                    .trim()
+                if (text.isBlank()) emptyList() else listOf(text)
+            }
+            else -> emptyList()
+        }
+    }
+
+    private fun optionRawName(option: JSONObject?): String? =
+        option?.optString("name")?.takeIf { it.isNotBlank() && it != "null" }?.trim()
 
     private fun extractDone(prop: JSONObject?): Boolean {
         if (prop == null) return false
