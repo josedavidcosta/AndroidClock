@@ -272,41 +272,34 @@ private fun AlarmBadge(time: LocalDateTime) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Canvas(Modifier.size(16.dp)) {
+        Canvas(Modifier.size(18.dp)) {
             val color = DIM_COLOR
             val stroke = 1.6.dp.toPx()
-            val center = Offset(size.width / 2f, size.height * 0.56f)
-            val r = size.minDimension * 0.34f
-            // Bells and feet.
-            drawLine(
-                color,
-                Offset(center.x - r * 0.85f, center.y - r * 0.85f),
-                Offset(center.x - r * 1.25f, center.y - r * 1.3f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
+            val center = Offset(size.width / 2f, size.height * 0.58f)
+            val r = size.minDimension * 0.30f
+            // Two bells on top, like a classic alarm clock.
+            val bellW = r * 0.95f
+            val bellH = r * 0.80f
+            val bellY = center.y - r * 1.20f - bellH * 0.55f
+            drawArc(
+                color = color,
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = Offset(center.x - r * 1.02f - bellW / 2f, bellY),
+                size = Size(bellW, bellH),
             )
-            drawLine(
-                color,
-                Offset(center.x + r * 0.85f, center.y - r * 0.85f),
-                Offset(center.x + r * 1.25f, center.y - r * 1.3f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
+            drawArc(
+                color = color,
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = Offset(center.x + r * 1.02f - bellW / 2f, bellY),
+                size = Size(bellW, bellH),
             )
-            drawLine(
-                color,
-                Offset(center.x - r * 0.5f, center.y + r * 0.9f),
-                Offset(center.x - r * 0.85f, center.y + r * 1.25f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
-            )
-            drawLine(
-                color,
-                Offset(center.x + r * 0.5f, center.y + r * 0.9f),
-                Offset(center.x + r * 0.85f, center.y + r * 1.25f),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
-            )
+            // Round face.
             drawCircle(color, r, center, style = Stroke(width = stroke))
+            // Hands.
             drawLine(
                 color,
                 center,
@@ -318,6 +311,21 @@ private fun AlarmBadge(time: LocalDateTime) {
                 color,
                 center,
                 Offset(center.x + r * 0.45f, center.y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            // Feet.
+            drawLine(
+                color,
+                Offset(center.x - r * 0.45f, center.y + r * 0.90f),
+                Offset(center.x - r * 0.78f, center.y + r * 1.30f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color,
+                Offset(center.x + r * 0.45f, center.y + r * 0.90f),
+                Offset(center.x + r * 0.78f, center.y + r * 1.30f),
                 strokeWidth = stroke,
                 cap = StrokeCap.Round,
             )
