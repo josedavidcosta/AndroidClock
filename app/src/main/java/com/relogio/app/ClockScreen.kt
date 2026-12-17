@@ -86,7 +86,6 @@ private val ACCENT = Color(0xFF69F0AE)
 
 // Dark, quiet colors for the clock and the bottom icons.
 private val CLOCK_COLOR = Color(0xFF7C7C82)
-private val DATE_COLOR = Color(0xFF54545A)
 private val DIM_COLOR = Color(0xFF8A8A8E)
 
 @Composable
@@ -140,13 +139,13 @@ fun ClockScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF050505))) {
-        val timeSize = (maxHeight.value * 0.44f).coerceIn(56f, 250f)
+        // Landscape: the width is the limit, so the numbers fill almost the whole screen.
+        val timeSize = (maxWidth.value * 0.34f).coerceAtMost(maxHeight.value * 0.98f).coerceAtLeast(56f)
 
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth()
-                .padding(bottom = (maxHeight.value * 0.06f).dp),
+                .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -158,12 +157,6 @@ fun ClockScreen(
                 letterSpacing = (-timeSize * 0.03f).sp,
                 lineHeight = (timeSize * 1.02f).sp,
                 maxLines = 1,
-            )
-            Text(
-                text = capitalize(now.format(DATE_FORMAT)),
-                color = DATE_COLOR,
-                fontSize = (timeSize * 0.13f).coerceIn(13f, 30f).sp,
-                fontWeight = FontWeight.Medium,
             )
         }
 
