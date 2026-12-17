@@ -1,5 +1,6 @@
 package com.relogio.app
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -54,9 +55,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -64,9 +67,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -75,6 +83,11 @@ private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", PT)
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", PT)
 private val CLOCK_FORMAT = DateTimeFormatter.ofPattern("HH:mm", PT)
 private val ACCENT = Color(0xFF69F0AE)
+
+// Dark, quiet colors for the clock and the bottom icons.
+private val CLOCK_COLOR = Color(0xFF7C7C82)
+private val DATE_COLOR = Color(0xFF54545A)
+private val DIM_COLOR = Color(0xFF8A8A8E)
 
 @Composable
 fun ClockScreen(
@@ -87,16 +100,30 @@ fun ClockScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val activity = remember(view) { view.context.findActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            resumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) {
+    // The clock only shows HH:mm, so it updates once per minute and stops while paused.
+    LaunchedEffect(resumed) {
+        if (!resumed) return@LaunchedEffect
         while (true) {
             now = LocalDateTime.now()
-            delay(1000L - System.currentTimeMillis() % 1000L)
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
         }
     }
 
-    val batteryPercent = rememberBatteryPercent()
+    val batteryPercent = rememberBatteryPercent(resumed)
+    val nextAlarm = rememberNextAlarmTime(resumed)
 
     // Keep the screen on while the clock is visible.
     DisposableEffect(activity) {
@@ -105,15 +132,15 @@ fun ClockScreen(
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
-    // Shake opens the agenda. It is off while the agenda is already open.
-    DisposableEffect(showAgenda) {
-        val detector = if (showAgenda) null else ShakeDetector(context) { onShake() }
+    // Shake opens the agenda. The sensor is off while the agenda is open or the app is paused.
+    DisposableEffect(showAgenda, resumed) {
+        val detector = if (!showAgenda && resumed) ShakeDetector(context) { onShake() } else null
         detector?.start()
         onDispose { detector?.stop() }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF050505))) {
-        val timeSize = (maxHeight.value * 0.40f).coerceIn(56f, 230f)
+        val timeSize = (maxHeight.value * 0.44f).coerceIn(56f, 250f)
 
         Column(
             modifier = Modifier
@@ -124,16 +151,19 @@ fun ClockScreen(
         ) {
             Text(
                 text = now.format(TIME_FORMAT),
-                color = Color.White,
+                color = CLOCK_COLOR,
                 fontSize = timeSize.sp,
-                fontWeight = FontWeight.Light,
-                lineHeight = (timeSize * 1.05f).sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.SansSerif,
+                letterSpacing = (-timeSize * 0.03f).sp,
+                lineHeight = (timeSize * 1.02f).sp,
                 maxLines = 1,
             )
             Text(
                 text = capitalize(now.format(DATE_FORMAT)),
-                color = Color.White.copy(alpha = 0.65f),
+                color = DATE_COLOR,
                 fontSize = (timeSize * 0.13f).coerceIn(13f, 30f).sp,
+                fontWeight = FontWeight.Medium,
             )
         }
 
@@ -155,12 +185,13 @@ fun ClockScreen(
             )
         }
 
-        // Battery and Duolingo sit together, centered on the bottom edge.
+        // Alarm, battery and Duolingo sit together, centered on the bottom edge.
         Row(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            nextAlarm?.let { AlarmBadge(it) }
             BatteryStatus(batteryPercent)
             if (vm.duolingoDone == false) {
                 DuolingoBadge()
@@ -178,10 +209,11 @@ fun ClockScreen(
 }
 
 @Composable
-private fun rememberBatteryPercent(): Int? {
+private fun rememberBatteryPercent(resumed: Boolean): Int? {
     val context = LocalContext.current
     var percent by remember { mutableStateOf<Int?>(null) }
-    DisposableEffect(context) {
+    DisposableEffect(context, resumed) {
+        if (!resumed) return@DisposableEffect onDispose {}
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 intent?.batteryPercent()?.let { percent = it }
@@ -199,6 +231,106 @@ private fun rememberBatteryPercent(): Int? {
     return percent
 }
 
+/** Time of the next alarm set on the phone, or null when there is none. */
+@Composable
+private fun rememberNextAlarmTime(resumed: Boolean): LocalDateTime? {
+    val context = LocalContext.current
+    val alarmManager = remember(context) {
+        context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+    }
+    fun read(): LocalDateTime? {
+        val info = runCatching { alarmManager?.nextAlarmClock }.getOrNull() ?: return null
+        val millis = info.triggerTime
+        if (millis <= System.currentTimeMillis()) return null
+        return runCatching {
+            Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        }.getOrNull()
+    }
+    var alarmTime by remember { mutableStateOf<LocalDateTime?>(null) }
+    DisposableEffect(context, resumed) {
+        alarmTime = read()
+        if (!resumed) return@DisposableEffect onDispose {}
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                alarmTime = read()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+    return alarmTime
+}
+
+@Composable
+private fun AlarmBadge(time: LocalDateTime) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Canvas(Modifier.size(16.dp)) {
+            val color = DIM_COLOR
+            val stroke = 1.6.dp.toPx()
+            val center = Offset(size.width / 2f, size.height * 0.56f)
+            val r = size.minDimension * 0.34f
+            // Bells and feet.
+            drawLine(
+                color,
+                Offset(center.x - r * 0.85f, center.y - r * 0.85f),
+                Offset(center.x - r * 1.25f, center.y - r * 1.3f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color,
+                Offset(center.x + r * 0.85f, center.y - r * 0.85f),
+                Offset(center.x + r * 1.25f, center.y - r * 1.3f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color,
+                Offset(center.x - r * 0.5f, center.y + r * 0.9f),
+                Offset(center.x - r * 0.85f, center.y + r * 1.25f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color,
+                Offset(center.x + r * 0.5f, center.y + r * 0.9f),
+                Offset(center.x + r * 0.85f, center.y + r * 1.25f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawCircle(color, r, center, style = Stroke(width = stroke))
+            drawLine(
+                color,
+                center,
+                Offset(center.x, center.y - r * 0.55f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color,
+                center,
+                Offset(center.x + r * 0.45f, center.y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+        Text(
+            text = time.format(TIME_FORMAT),
+            color = DIM_COLOR,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
 private fun Intent.batteryPercent(): Int? {
     val level = getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
     val scale = getIntExtra(BatteryManager.EXTRA_SCALE, -1)
@@ -207,12 +339,7 @@ private fun Intent.batteryPercent(): Int? {
 
 @Composable
 private fun BatteryStatus(percent: Int?) {
-    val color = when {
-        percent == null -> Color.White.copy(alpha = 0.6f)
-        percent <= 15 -> Color(0xFFFF5252)
-        percent <= 40 -> Color(0xFFFFC107)
-        else -> ACCENT
-    }
+    val color = DIM_COLOR
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -265,26 +392,51 @@ private fun DuolingoBadge() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Canvas(Modifier.size(22.dp)) {
+        Canvas(Modifier.size(24.dp)) {
+            val w = size.width
+            val h = size.height
+            val m = size.minDimension
             val green = Color(0xFF58CC02)
-            drawRoundRect(
+            val pupil = Color(0xFF2B3B00)
+            // Ear tufts.
+            val leftTuft = Path().apply {
+                moveTo(w * 0.18f, h * 0.32f)
+                lineTo(w * 0.12f, h * 0.02f)
+                lineTo(w * 0.42f, h * 0.16f)
+                close()
+            }
+            val rightTuft = Path().apply {
+                moveTo(w * 0.82f, h * 0.32f)
+                lineTo(w * 0.88f, h * 0.02f)
+                lineTo(w * 0.58f, h * 0.16f)
+                close()
+            }
+            drawPath(leftTuft, green)
+            drawPath(rightTuft, green)
+            // Owl head.
+            drawOval(
                 color = green,
-                cornerRadius = CornerRadius(size.minDimension * 0.26f, size.minDimension * 0.26f),
+                topLeft = Offset(w * 0.05f, h * 0.12f),
+                size = Size(w * 0.90f, h * 0.86f),
             )
-            val eye = size.minDimension * 0.19f
-            drawCircle(Color.White, eye, Offset(size.width * 0.33f, size.height * 0.42f))
-            drawCircle(Color.White, eye, Offset(size.width * 0.67f, size.height * 0.42f))
-            drawCircle(Color(0xFF2B2B2B), eye * 0.42f, Offset(size.width * 0.36f, size.height * 0.42f))
-            drawCircle(Color(0xFF2B2B2B), eye * 0.42f, Offset(size.width * 0.64f, size.height * 0.42f))
+            // Big white eyes.
+            drawCircle(Color.White, m * 0.21f, Offset(w * 0.35f, h * 0.45f))
+            drawCircle(Color.White, m * 0.21f, Offset(w * 0.65f, h * 0.45f))
+            drawCircle(pupil, m * 0.09f, Offset(w * 0.38f, h * 0.46f))
+            drawCircle(pupil, m * 0.09f, Offset(w * 0.62f, h * 0.46f))
+            drawCircle(Color.White, m * 0.03f, Offset(w * 0.35f, h * 0.42f))
+            drawCircle(Color.White, m * 0.03f, Offset(w * 0.59f, h * 0.42f))
+            // Orange diamond beak.
             val beak = Path().apply {
-                moveTo(size.width * 0.5f, size.height * 0.50f)
-                lineTo(size.width * 0.41f, size.height * 0.66f)
-                lineTo(size.width * 0.59f, size.height * 0.66f)
+                moveTo(w * 0.50f, h * 0.50f)
+                lineTo(w * 0.63f, h * 0.63f)
+                lineTo(w * 0.50f, h * 0.76f)
+                lineTo(w * 0.37f, h * 0.63f)
                 close()
             }
             drawPath(beak, Color(0xFFFF9600))
         }
-        Text("Duolingo", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+        Text("Duolingo", color = DIM_COLOR, fontSize = 12.sp)
     }
 }
 

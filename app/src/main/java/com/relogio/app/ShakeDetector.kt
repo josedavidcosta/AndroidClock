@@ -17,7 +17,7 @@ class ShakeDetector(context: Context, private val onShake: () -> Unit) : SensorE
     private var lastShakeAt = 0L
 
     fun start() {
-        accelerometer?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+        accelerometer?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
     }
 
     fun stop() {

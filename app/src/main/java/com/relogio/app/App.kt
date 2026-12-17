@@ -16,9 +16,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 
 private enum class Screen { Clock, Settings }
 
@@ -26,7 +23,6 @@ private enum class Screen { Clock, Settings }
 fun RelogioApp(vm: RelogioViewModel) {
     var screen by remember { mutableStateOf(Screen.Clock) }
     var showAgenda by remember { mutableStateOf(false) }
-    val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
 
     DisposableEffect(view) {
@@ -36,17 +32,6 @@ fun RelogioApp(vm: RelogioViewModel) {
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                vm.refreshAgenda()
-                vm.refreshDuolingo()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     BackHandler(enabled = showAgenda || screen == Screen.Settings) {
